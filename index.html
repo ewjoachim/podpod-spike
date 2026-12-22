@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>podpod spike</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="podpod spike">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root {
+    --bg: #f2f2f7; --card: #fff; --ink: #1c1c1e; --muted: #6e6e73; --line: #e3e3e8;
+    --accent: #e8590c; --ok: #2b8a3e; --bad: #c92a2a; --warn: #b7791f;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --card: #1c1c1e; --ink: #f2f2f7; --muted: #98989f; --line: #38383a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 24px); }
+  h1 { font-size: 26px; margin: 16px 0 2px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 4px 6px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border-radius: 14px; padding: 12px; }
+  .banner { border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 13px; background: #fff3bf; color: #5c4300; }
+  .banner.ok { background: #d3f9d8; color: #1b4d27; }
+  .now-title { font-weight: 600; font-size: 17px; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; margin: 10px 0 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .controls { display: flex; justify-content: center; gap: 18px; margin: 12px 0 4px; align-items: center; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 9px 12px; background: var(--line); color: var(--ink); }
+  button.primary { background: var(--accent); color: #fff; }
+  button.round { width: 54px; height: 54px; border-radius: 50%; font-weight: 700; padding: 0; }
+  button.big { width: 68px; height: 68px; font-size: 22px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .queue div { padding: 8px 4px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; }
+  .queue div:first-child { border-top: 0; }
+  .queue .cur { font-weight: 700; color: var(--accent); }
+  select, input[type=text], input[type=url] { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; }
+  label.mode { display: block; padding: 6px 0; }
+  .test { border-top: 1px solid var(--line); padding: 10px 0; }
+  .test:first-child { border-top: 0; padding-top: 0; }
+  .test b { display: block; }
+  .test .how { font-size: 13px; color: var(--muted); margin: 3px 0 6px; }
+  .test .res { display: flex; gap: 6px; }
+  .test .res select { width: 110px; flex: none; }
+  .pass { color: var(--ok); } .fail { color: var(--bad); } .partial { color: var(--warn); }
+  #log { font: 11.5px/1.45 ui-monospace, Menlo, monospace; max-height: 340px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+  #log .remote { color: var(--accent); } #log .warn { color: var(--bad); } #log .sys { color: var(--muted); }
+  .kv { font-size: 13px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+</style>
+</head>
+<body>
+  <h1>podpod spike</h1>
+  <div class="sub">Can a web app play the stack reliably on a locked iPhone, AirPods and in the car?</div>
+  <div id="displayBanner" class="banner"></div>
+
+  <h2>Now playing</h2>
+  <div class="card">
+    <div class="now-title" id="nowTitle">–</div>
+    <div class="sub" id="nowSub">–</div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="times"><span id="tCur">0:00</span><span id="tLeft">–0:00</span></div>
+    <div class="controls">
+      <button class="round" id="back">−15</button>
+      <button class="round big primary" id="playPause">▶</button>
+      <button class="round" id="fwd">+30</button>
+    </div>
+    <div class="row">
+      <button id="nearEnd">Jump to 15 s before end</button>
+      <button id="restart">Restart queue</button>
+    </div>
+  </div>
+
+  <h2>Queue (auto-advances at the end)</h2>
+  <div class="card queue" id="queue"></div>
+  <div class="card" style="margin-top:8px">
+    <div class="sub" style="margin-bottom:6px">Add a real episode URL (an RSS <code>&lt;enclosure&gt;</code> URL) to test streaming a real host, with its redirects and inserted ads:</div>
+    <input type="url" id="customUrl" placeholder="https://…/episode.mp3">
+    <div class="row"><button id="addCustom">Add to end of queue</button></div>
+  </div>
+
+  <h2>Remote button mapping</h2>
+  <div class="card" id="modes">
+    <label class="mode"><input type="radio" name="mode" value="seek"> <b>Seek only</b>: only ±skip handlers; next/previous track disabled. <i>(Intended design.)</i></label>
+    <label class="mode"><input type="radio" name="mode" value="trackAsSeek"> <b>Track → seek</b>: also handle next/previous track, mapped to +30/−15 s (steering wheel, AirPods).</label>
+    <label class="mode"><input type="radio" name="mode" value="doubleNext"> <b>Double-next</b>: like Track → seek, but "next" twice within 0.6 s = next episode.</label>
+    <div class="sub">The mode applies immediately. Note which icons the lock screen shows in each mode.</div>
+  </div>
+
+  <h2>Tests</h2>
+  <div class="card" id="tests"></div>
+
+  <h2>Offline</h2>
+  <div class="card">
+    <div class="kv" id="storage"></div>
+    <div class="row">
+      <button id="saveOffline">Save episode 2 on device</button>
+      <button id="dropOffline">Delete saved copy</button>
+    </div>
+    <div class="sub" style="margin-top:6px">Once saved, episode 2 plays from the saved copy (a <code>blob:</code> URL) instead of the network.</div>
+  </div>
+
+  <h2>Event log</h2>
+  <div class="card">
+    <div class="row" style="margin:0 0 8px">
+      <button class="primary" id="copyReport">Copy report</button>
+      <button id="clearLog">Clear log</button>
+    </div>
+    <div id="log"></div>
+  </div>
+
+  <audio id="player" preload="auto"></audio>
+  <script src="app.js"></script>
+</body>
+</html>
